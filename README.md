@@ -27,9 +27,15 @@
 ## 使用（开发目录）
 
 ```bash
-# 依赖：系统 python3-gi / gtk3 / gtk4 / adw / ayatanaappindicator3 / ibus / gstreamer typelibs + python3-cairo
+# 系统依赖（Ubuntu 26.04）：GTK3/GTK4/Adw/AppIndicator/IBus/GStreamer typelibs + python3-cairo
+# sudo apt install python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-3.0 gir1.2-gtk-4.0 \
+#   gir1.2-adw-1 gir1.2-pango-1.0 gir1.2-ayatanaappindicator3-0.1 gir1.2-ibus-1.0 \
+#   gir1.2-gstreamer-1.0 gir1.2-gst-plugins-base-1.0 gstreamer1.0-pulseaudio ibus
 uv venv --system-site-packages .venv
-uv pip install --python .venv/bin/python -e .
+uv pip install --python .venv/bin/python -r requirements.txt
+uv pip install --python .venv/bin/python -e . --no-deps
+# 也可以使用 pip：
+# python3 -m venv --system-site-packages .venv && .venv/bin/pip install -r requirements.txt && .venv/bin/pip install -e . --no-deps
 
 ./scripts/start-ime.sh serve        # 启动托盘服务（或直接按全局热键自动拉起）
 .venv/bin/opendive-ime settings     # 打开设置窗口（同时确保服务已启动）
