@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="128" height="128" viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#343642"/>
+      <stop offset="1" stop-color="#1c1d24"/>
+    </linearGradient>
+    <linearGradient id="pill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#454857"/>
+      <stop offset="1" stop-color="#2b2d38"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2ea9be"/>
+      <stop offset="1" stop-color="#1b7f92"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-30%" width="140%" height="170%">
+      <feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#000000" flood-opacity="0.45"/>
+    </filter>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="4" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- App tile -->
+  <rect x="6" y="6" width="116" height="116" rx="27" fill="url(#bg)"/>
+  <rect x="6.75" y="6.75" width="114.5" height="114.5" rx="26.25" fill="none" stroke="#ffffff" stroke-opacity="0.14" stroke-width="1.5"/>
+
+  <!-- Floating capsule -->
+  <g filter="url(#shadow)">
+    <rect x="10" y="43" width="108" height="42" rx="21" fill="url(#pill)"/>
+    <rect x="10.75" y="43.75" width="106.5" height="40.5" rx="20.25" fill="none" stroke="#ffffff" stroke-opacity="0.16" stroke-width="1.5"/>
+  </g>
+
+  <!-- Microphone (accent) -->
+  <g fill="url(#accent)" filter="url(#glow)">
+    <rect x="30" y="50" width="9" height="15" rx="4.5"/>
+    <path d="M25.5 61.5 a9 9 0 0 0 18 0" fill="none" stroke="#2ea9be" stroke-width="2.6" stroke-linecap="round"/>
+    <path d="M34.5 70.5 V76 M29.5 76.5 H39.5" fill="none" stroke="#2ea9be" stroke-width="2.6" stroke-linecap="round"/>
+  </g>
+
+  <!-- Waveform bars -->
+  <g fill="#3cc0d4">
+    <rect x="52" y="60" width="3.6" height="8" rx="1.8"/>
+    <rect x="58.2" y="54" width="3.6" height="20" rx="1.8"/>
+    <rect x="64.4" y="57" width="3.6" height="14" rx="1.8"/>
+    <rect x="70.6" y="52" width="3.6" height="24" rx="1.8"/>
+    <rect x="76.8" y="58" width="3.6" height="12" rx="1.8"/>
+  </g>
+
+  <!-- Stop / confirm button -->
+  <circle cx="97" cy="64" r="12.5" fill="url(#accent)"/>
+  <rect x="92.4" y="59.4" width="9.2" height="9.2" rx="2.4" fill="#ffffff"/>
+</svg>

@@ -1,0 +1,23 @@
+[Desktop Entry]
+Type=Application
+Name=openDive Voice IME
+Name[zh_CN]=openDive 语音输入法
+Comment=Local NPU voice input and clipboard OCR for GNOME
+Comment[zh_CN]=本地 NPU 语音输入与剪贴板 OCR（独立 IBus 内联预输入）
+Exec=/usr/bin/opendive-ime settings
+Icon=opendive-ime
+Terminal=false
+Categories=Utility;Accessibility;
+Keywords=voice;speech;dictation;ime;ocr;npu;openDive;
+StartupNotify=true
+Actions=Dictation;OCR;
+
+[Desktop Action Dictation]
+Name=Start / stop dictation
+Name[zh_CN]=开始/结束听写
+Exec=/usr/bin/opendive-ime toggle
+
+[Desktop Action OCR]
+Name=OCR clipboard image
+Name[zh_CN]=识别剪贴板图片
+Exec=/usr/bin/opendive-ime ocr
