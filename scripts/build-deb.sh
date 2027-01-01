@@ -134,5 +134,5 @@ mkdir -p "$DIST_DIR"
 OUT="$DIST_DIR/${PKG_NAME}_${VERSION}_${ARCH}.deb"
 echo "==> Packaging with dpkg-deb (Installed-Size: ${INSTALLED_SIZE} kB)"
 dpkg-deb --root-owner-group -Zxz --build "$PKG" "$OUT" >/dev/null
-sha256sum "$OUT" | tee "$OUT.sha256"
+(cd "$DIST_DIR" && sha256sum "$(basename "$OUT")" | tee "$(basename "$OUT").sha256")
 ls -lh "$OUT"
