@@ -18,7 +18,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from opendive_ime.config import ImeConfig, config_path, load_config, state_dir
+from opendive_ime.config import ImeConfig, config_path, load_config, portable_path, state_dir
 
 BUS_NAME = "org.opendive.Ime"
 OBJECT_PATH = "/org/opendive/Ime"
@@ -122,6 +122,14 @@ def _cmd_ocr() -> int:
     return _cmd_trigger("Ocr")
 
 
+def _cmd_live_captions() -> int:
+    return _cmd_trigger("ToggleLiveCaptions")
+
+
+def _cmd_record() -> int:
+    return _cmd_trigger("ToggleCaptionRecording")
+
+
 def _cmd_simple(method: str, ensure: bool = True) -> int:
     if ensure and not _ensure_running():
         print("openDive 语音输入法未运行或启动超时", file=sys.stderr)
@@ -187,9 +195,13 @@ def _cmd_download_models() -> int:
     print()
     try:
         cfg = load_config()
-        cfg.asr_model_dir = res["asr"]
-        cfg.correction_model_dir = res["corrector"]
-        cfg.ocr_model_dir = res["ocr"]
+        cfg.asr_model_dir = portable_path(res["asr"])
+        cfg.correction_model_dir = portable_path(res["corrector"])
+        cfg.ocr_model_dir = portable_path(res["ocr"])
+        if res.get("speaker"):
+            cfg.speaker_model_dir = portable_path(res["speaker"])
+        if res.get("translation"):
+            cfg.translation_model_dir = portable_path(res["translation"])
         cfg.save()
     except Exception as exc:
         print(f"警告：模型已下载但保存配置失败：{exc}", file=sys.stderr)
@@ -210,9 +222,24 @@ def _cmd_serve() -> int:
     return 0
 
 
+def _cmd_cleanup() -> int:
+    from opendive_ime.cleanup import run_auto_cleanup
+
+    cfg = load_config()
+    res = run_auto_cleanup(cfg)
+    print(json.dumps(res, ensure_ascii=False, indent=2))
+    return 0
+
+
 def _cmd_doctor() -> int:
     cfg = load_config()
-    from opendive_ime.hotkey import OCR_BINDING_NAME, current_hotkey, hotkey_command, ime_command_prefix
+    from opendive_ime.hotkey import (
+        LIVE_CAPTION_BINDING_NAME,
+        OCR_BINDING_NAME,
+        current_hotkey,
+        hotkey_command,
+        ime_command_prefix,
+    )
     from opendive_ime.models_download import model_status, recommended_status
 
     info: dict[str, Any] = {
@@ -239,9 +266,19 @@ def _cmd_doctor() -> int:
         },
         "hotkey_command": hotkey_command("toggle"),
         "ocr_hotkey_command": hotkey_command("ocr"),
+        "live_caption_hotkey_command": hotkey_command("live-captions"),
         "ime_command_prefix": ime_command_prefix(),
         "gnome_hotkey": current_hotkey(),
         "gnome_ocr_hotkey": current_hotkey(OCR_BINDING_NAME),
+        "gnome_live_caption_hotkey": current_hotkey(LIVE_CAPTION_BINDING_NAME),
+        "live_captions": {
+            "hotkey": cfg.live_caption_hotkey,
+            "font": cfg.live_caption_font,
+            "font_size": cfg.live_caption_font_size,
+            "source_mode": cfg.live_caption_source_mode,
+            "source_id": cfg.live_caption_source_id,
+            "source_name": cfg.live_caption_source_name,
+        },
         "input_mode": cfg.input_mode,
         "inline_auto_switch": cfg.inline_auto_switch,
         "ui_language": cfg.ui_language,
@@ -279,14 +316,18 @@ def _cmd_ibus_install(restart: bool = True) -> int:
     return 0 if ok else 1
 
 
-def _cmd_hotkey(accel: str | None, *, ocr: bool = False) -> int:
+def _cmd_hotkey(accel: str | None, *, ocr: bool = False, caption: bool = False) -> int:
     from opendive_ime.hotkey import (
-        BINDING_NAME, OCR_BINDING_NAME, current_hotkey, hotkey_command,
-        pretty_accelerator, register_hotkey,
+        BINDING_NAME, LIVE_CAPTION_BINDING_NAME, OCR_BINDING_NAME, current_hotkey,
+        hotkey_command, pretty_accelerator, register_hotkey,
     )
 
-    name = OCR_BINDING_NAME if ocr else BINDING_NAME
-    action = "ocr" if ocr else "toggle"
+    if caption:
+        name = LIVE_CAPTION_BINDING_NAME
+        action = "live-captions"
+    else:
+        name = OCR_BINDING_NAME if ocr else BINDING_NAME
+        action = "ocr" if ocr else "toggle"
     if accel is None or accel == "show":
         print(json.dumps(current_hotkey(name), ensure_ascii=False, indent=2))
         return 0
@@ -307,6 +348,8 @@ def build_parser() -> argparse.ArgumentParser:
         ("serve", "前台运行悬浮胶囊"),
         ("toggle", "开始/结束听写（全局热键调用；未运行时自动启动）"),
         ("ocr", "识别剪贴板图片并把文字复制到剪贴板"),
+        ("live-captions", "打开/关闭实时字幕悬浮窗（全局热键调用）"),
+        ("record", "开始/结束录制实时字幕（结束时弹出保存对话框）"),
         ("start", "开始听写"),
         ("stop", "结束听写并输入"),
         ("cancel", "取消当前录音"),
@@ -315,6 +358,7 @@ def build_parser() -> argparse.ArgumentParser:
         ("settings", "打开设置窗口"),
         ("quit", "退出悬浮窗"),
         ("doctor", "检查模型路径与热键配置"),
+        ("cleanup", "自动清理临时文件、过期编译缓存、日志和未启用功能的模型"),
         ("ibus-install", "安装/注册独立 IBus 引擎组件（内联模式）"),
         ("download-models", "从 Hugging Face 下载推荐模型到用户模型目录"),
     ]:
@@ -322,6 +366,7 @@ def build_parser() -> argparse.ArgumentParser:
     hk = sub.add_parser("hotkey", help="查看或设置 GNOME 全局热键")
     hk.add_argument("accel", nargs="?", default=None, help="GTK 快捷键字符串，或 unset / show")
     hk.add_argument("--ocr", action="store_true", help="设置/查看 OCR 热键而不是语音热键")
+    hk.add_argument("--caption", action="store_true", help="设置/查看实时字幕热键")
     return p
 
 
@@ -335,6 +380,10 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_toggle()
     if cmd == "ocr":
         return _cmd_ocr()
+    if cmd == "live-captions":
+        return _cmd_live_captions()
+    if cmd == "record":
+        return _cmd_record()
     if cmd == "start":
         return _cmd_simple("Start")
     if cmd == "stop":
@@ -351,12 +400,18 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_simple("Quit", ensure=False)
     if cmd == "doctor":
         return _cmd_doctor()
+    if cmd == "cleanup":
+        return _cmd_cleanup()
     if cmd == "ibus-install":
         return _cmd_ibus_install(True)
     if cmd == "download-models":
         return _cmd_download_models()
     if cmd == "hotkey":
-        return _cmd_hotkey(args.accel, ocr=bool(getattr(args, "ocr", False)))
+        return _cmd_hotkey(
+            args.accel,
+            ocr=bool(getattr(args, "ocr", False)),
+            caption=bool(getattr(args, "caption", False)),
+        )
     parser.print_help()
     return 2
 

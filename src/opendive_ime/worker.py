@@ -23,6 +23,8 @@ from opendive_ime.config import ImeConfig, load_config
 from opendive_ime.corrector import TextCorrector
 from opendive_ime.ocr_engine import ClipOcrEngine
 from opendive_ime.asr import SenseVoiceNpuAsr
+from opendive_ime.speaker import SpeakerEmbeddingEngine
+from opendive_ime.translator import NllbTranslator
 
 logger = logging.getLogger("opendive_ime.worker")
 
@@ -92,6 +94,7 @@ class ModelWorker:
         self.asr_init_ms: float | None = None
         self.corrector: TextCorrector | None = None
         self.ocr: ClipOcrEngine | None = None
+        self.speaker: SpeakerEmbeddingEngine | None = None
         self.idle_s = 45.0
 
     # ------------------------------------------------------------ engines
@@ -121,9 +124,15 @@ class ModelWorker:
                 self.ocr.unload()
             except Exception:
                 pass
+        if self.speaker is not None:
+            try:
+                self.speaker.unload()
+            except Exception:
+                pass
         self.asr = None
         self.corrector = None
         self.ocr = None
+        self.speaker = None
         self.asr_state = "unloaded"
         self.asr_error = None
         self.asr_init_ms = None
@@ -174,6 +183,15 @@ class ModelWorker:
             self.ocr = ClipOcrEngine(self.cfg)
         return self.ocr
 
+    def _get_speaker(self) -> SpeakerEmbeddingEngine:
+        if self.speaker is None:
+            assert self.cfg is not None
+            self.speaker = SpeakerEmbeddingEngine(
+                model_dir=self.cfg.resolved_speaker_model_dir(),
+                device="CPU",
+            )
+        return self.speaker
+
     def status(self) -> dict[str, Any]:
         cfg = self.cfg or load_config()
         if self.asr is not None:
@@ -202,7 +220,23 @@ class ModelWorker:
             ost = (self.ocr or ClipOcrEngine(cfg)).status()
         except Exception as exc:
             ost = {"state": "error", "ready": False, "device": "UNAVAILABLE", "error": str(exc)}
-        return {"asr": ast, "corrector": cst, "ocr": ost}
+        try:
+            sst = (self.speaker or SpeakerEmbeddingEngine(
+                model_dir=cfg.resolved_speaker_model_dir(), device="CPU"
+            )).status()
+        except Exception as exc:
+            sst = {"state": "error", "ready": False, "available": False, "device": "UNAVAILABLE", "error": str(exc)}
+        try:
+            # Translation runs in its own dedicated process only while live captions are active.
+            tst = NllbTranslator(
+                model_dir=cfg.resolved_translation_model_dir(), device=cfg.translation_device
+            ).status()
+            tst["state"] = "unloaded"
+            tst["ready"] = False
+            tst["device"] = "UNINITIALIZED"
+        except Exception as exc:
+            tst = {"state": "error", "ready": False, "available": False, "device": "UNAVAILABLE", "error": str(exc)}
+        return {"asr": ast, "corrector": cst, "ocr": ost, "speaker": sst, "translation": tst}
 
     # ----------------------------------------------------------- requests
     def handle(self, req: dict[str, Any]) -> dict[str, Any]:
@@ -222,6 +256,11 @@ class ModelWorker:
                 self._get_corrector().ensure_loaded_sync()
             except Exception as exc:
                 warnings.append(f"corrector: {exc}")
+            if cfg.speaker_diarization_enabled:
+                try:
+                    self._get_speaker().initialize()
+                except Exception as exc:
+                    warnings.append(f"speaker: {exc}")
             return {"ok": True, "warnings": warnings, "models": self.status()}
         if op == "transcribe":
             asr = self._ensure_asr()
@@ -241,6 +280,22 @@ class ModelWorker:
         if op == "correct":
             text, backend = self._get_corrector().correct(str(req.get("text") or ""))
             return {"ok": True, "text": text, "backend": backend, "models": self.status()}
+        if op == "speaker_embed":
+            speaker = self._get_speaker()
+            if speaker.state != "ready":
+                speaker.initialize()
+            if speaker.state != "ready":
+                raise RuntimeError(speaker.error or "声纹模型不可用")
+            raw_bytes = base64.b64decode(str(req.get("audio") or ""))
+            pcm = np.frombuffer(raw_bytes, dtype=np.float32).copy()
+            sr = int(req.get("sample_rate", 16000))
+            emb = speaker.embed(pcm, sr)
+            return {
+                "ok": True,
+                "embedding": emb.astype(float).tolist(),
+                "device": speaker.active_device,
+                "models": self.status(),
+            }
         if op == "ocr":
             ocr = self._get_ocr()
             if not ocr.ready and ocr.state != "error":

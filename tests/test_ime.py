@@ -215,6 +215,92 @@ def test_auto_punctuation_and_trailing_strip() -> None:
     assert text == "今天天气很好，但是我不想出门"
 
 
+def test_live_caption_config_defaults_and_normalize() -> None:
+    cfg = ImeConfig().normalize()
+    assert cfg.live_caption_hotkey == ""
+    assert cfg.live_caption_font == "Unifont"
+    assert cfg.live_caption_font_size == 18
+    assert cfg.live_caption_source_mode == "system"
+    assert cfg.live_caption_hold_s == 6.0
+    assert cfg.live_caption_fade_s == 2.5
+    bad = ImeConfig(
+        live_caption_font_size=999,
+        live_caption_bg_opacity=500,
+        live_caption_text_color="not-a-color",
+        live_caption_source_mode="bogus",
+    ).normalize()
+    assert bad.live_caption_font_size == 96
+    assert bad.live_caption_bg_opacity == 100
+    assert bad.live_caption_text_color == "#ffffff"
+    assert bad.live_caption_source_mode == "system"
+
+
+def test_caption_segmentation() -> None:
+    from opendive_ime.live_caption import split_caption_segments
+
+    assert split_caption_segments("今天天气很好，我们一起去公园玩吧。") == ["今天天气很好", "我们一起去公园玩吧"]
+    assert split_caption_segments("嗯，我们走吧") == ["嗯 我们走吧"]
+    assert split_caption_segments("你好，世界！这是测试？") == ["你好 世界！", "这是测试？"]
+    assert split_caption_segments("你好，世界！") == ["你好 世界！"]
+    assert split_caption_segments("") == []
+
+
+def test_caption_config_width_and_lock() -> None:
+    cfg = ImeConfig().normalize()
+    assert cfg.live_caption_width_px == 760
+    assert cfg.live_caption_locked is False
+    c = ImeConfig(live_caption_width_px=10, live_caption_locked=1).normalize()
+    assert c.live_caption_width_px == 240
+    assert c.live_caption_locked is True
+    c2 = ImeConfig(live_caption_width_px=99999).normalize()
+    assert c2.live_caption_width_px == 1600
+
+
+def test_caption_recording_updates_in_place() -> None:
+    from opendive_ime.live_caption import LiveCaptionEngine
+
+    e = LiveCaptionEngine(get_config=lambda: ImeConfig().normalize(), worker=None, on_update=lambda _l: None)
+    e.start_recording()
+    e._set_utterance_text("今天天气", final=False)
+    e._set_utterance_text("今天天气很好，我们", final=False)
+    e._set_utterance_text("今天天气很好，我们出发吧。", final=True)
+    lines = e.stop_recording()
+    assert lines == ["今天天气很好", "我们出发吧"]
+
+
+def test_japanese_spacing_normalization() -> None:
+    from opendive_ime.corrector import apply_rules, normalize_ja_spacing
+
+    raw = "こんにちは 世界 今日は いい 天気 ですね"
+    assert normalize_ja_spacing(raw) == "こんにちは世界今日はいい天気ですね"
+    assert apply_rules(raw) == "こんにちは世界今日はいい天気ですね"
+    assert apply_rules("Hello world こんにちは 世界") == "Hello world こんにちは世界"
+
+
+def test_speaker_clusterer_and_translation_lang_map() -> None:
+    import numpy as np
+    from opendive_ime.speaker import OnlineSpeakerClusterer
+    from opendive_ime.translator import detect_source_nllb
+
+    cl = OnlineSpeakerClusterer(max_speakers=4, threshold=0.55)
+    a = np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32)
+    b = np.array([0.0, 1.0, 0.0, 0.0], dtype=np.float32)
+    assert cl.assign(a) == 1
+    assert cl.assign(a) == 1
+    assert cl.assign(b) == 2
+    assert detect_source_nllb("en", "hello") == "eng_Latn"
+    assert detect_source_nllb("ja", "") == "jpn_Jpan"
+    assert detect_source_nllb("", "你好世界") == "zho_Hans"
+    assert detect_source_nllb("", "こんにちは") == "jpn_Jpan"
+
+
+def test_long_recording_silence_stop_config() -> None:
+    assert ImeConfig().normalize().max_record_s >= 60.0
+    assert ImeConfig(max_record_s=0).normalize().max_record_s == 0.0
+    assert ImeConfig(max_record_s=100).normalize().max_record_s == 100.0
+    assert ImeConfig(auto_stop_silence_s=10).normalize().auto_stop_silence_s == 10.0
+
+
 def test_streaming_punctuation_separator_is_deferred() -> None:
     from opendive_ime.config import ImeConfig
     from opendive_ime.controller import ImeController

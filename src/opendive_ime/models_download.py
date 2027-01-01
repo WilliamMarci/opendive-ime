@@ -40,6 +40,31 @@ RECOMMENDED_FILES: list[tuple[str, str, str]] = [
         "vocab.txt",
         "Xenova/macbert4csc-base-chinese/resolve/main/vocab.txt",
     ),
+    (
+        "speaker-campplus",
+        "campplus.onnx",
+        "csukuangfj/speaker-embedding-models/resolve/main/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx",
+    ),
+    (
+        "nllb-200-distilled-600M",
+        "model.bin",
+        "JustFrederik/nllb-200-distilled-600M-ct2-int8/resolve/main/model.bin",
+    ),
+    (
+        "nllb-200-distilled-600M",
+        "shared_vocabulary.txt",
+        "JustFrederik/nllb-200-distilled-600M-ct2-int8/resolve/main/shared_vocabulary.txt",
+    ),
+    (
+        "nllb-200-distilled-600M",
+        "config.json",
+        "JustFrederik/nllb-200-distilled-600M-ct2-int8/resolve/main/config.json",
+    ),
+    (
+        "nllb-200-distilled-600M",
+        "tokenizer.json",
+        "JustFrederik/nllb-200-distilled-600M-ct2-int8/resolve/main/tokenizer.json",
+    ),
 ]
 
 OCR_FILES = ("PP-OCRv6_det_small.onnx", "PP-OCRv6_rec_small.onnx")
@@ -65,14 +90,27 @@ def _has_ocr(d: Path) -> bool:
     return all((d / n).is_file() for n in OCR_FILES)
 
 
+def _has_speaker(d: Path) -> bool:
+    return any((d / n).is_file() for n in ("campplus.onnx", "model.onnx", "model_int8.onnx"))
+
+
+def _has_translation(d: Path) -> bool:
+    files = ("model.bin", "shared_vocabulary.txt", "tokenizer.json", "config.json")
+    return all((d / n).is_file() for n in files)
+
+
 def model_status(cfg: ImeConfig) -> dict[str, Any]:
     asr_dir = cfg.resolved_asr_model_dir()
     corr_dir = cfg.resolved_corrector_model_dir()
     ocr_dir = cfg.resolved_ocr_model_dir()
+    spk_dir = cfg.resolved_speaker_model_dir()
+    tr_dir = cfg.resolved_translation_model_dir()
     return {
         "asr": {"dir": str(asr_dir), "ready": _has_asr(asr_dir)},
         "corrector": {"dir": str(corr_dir), "ready": _has_corrector(corr_dir)},
         "ocr": {"dir": str(ocr_dir), "ready": _has_ocr(ocr_dir)},
+        "speaker": {"dir": str(spk_dir), "ready": _has_speaker(spk_dir)},
+        "translation": {"dir": str(tr_dir), "ready": _has_translation(tr_dir)},
     }
 
 
@@ -83,6 +121,8 @@ def recommended_status(root: Path | None = None) -> dict[str, Any]:
         "asr": _has_asr(base / "sensevoice"),
         "corrector": _has_corrector(base / "corrector-csc"),
         "ocr": _has_ocr(base / "ocr-ppocrv6"),
+        "speaker": _has_speaker(base / "speaker-campplus"),
+        "translation": _has_translation(base / "nllb-200-distilled-600M"),
     }
 
 
@@ -169,10 +209,12 @@ def download_recommended_models(
     include_asr: bool = True,
     include_corrector: bool = True,
     include_ocr: bool = True,
+    include_speaker: bool = True,
+    include_translation: bool = True,
 ) -> dict[str, Any]:
     """Ensure recommended models exist under the per-user model directory.
 
-    Returns a dict with resolved directories: {"asr": ..., "corrector": ..., "ocr": ..., "downloaded": [...]}
+    Returns a dict with resolved directories (asr/corrector/ocr/speaker/translation).
     """
     base = root or user_models_dir()
     base.mkdir(parents=True, exist_ok=True)
@@ -202,10 +244,32 @@ def download_recommended_models(
     ocr_dir = base / "ocr-ppocrv6"
     if include_ocr and not _has_ocr(ocr_dir):
         _prepare_ocr(ocr_dir, progress)
+    speaker_dir = base / "speaker-campplus"
+    if include_speaker and not _has_speaker(speaker_dir):
+        for sub, name, rel in RECOMMENDED_FILES:
+            if sub != "speaker-campplus":
+                continue
+            dest = speaker_dir / name
+            if dest.is_file() and dest.stat().st_size > 1000:
+                continue
+            _download_file(_hf_url(rel), dest, sub, progress)
+            downloaded.append(name)
+    nllb_dir = base / "nllb-200-distilled-600M"
+    if include_translation and not _has_translation(nllb_dir):
+        for sub, name, rel in RECOMMENDED_FILES:
+            if sub != "nllb-200-distilled-600M":
+                continue
+            dest = nllb_dir / name
+            if dest.is_file() and dest.stat().st_size > 1000:
+                continue
+            _download_file(_hf_url(rel), dest, sub, progress)
+            downloaded.append(name)
     return {
         "root": str(base),
         "asr": str(base / "sensevoice"),
         "corrector": str(base / "corrector-csc"),
         "ocr": str(base / "ocr-ppocrv6"),
+        "speaker": str(speaker_dir),
+        "translation": str(nllb_dir),
         "downloaded": downloaded,
     }

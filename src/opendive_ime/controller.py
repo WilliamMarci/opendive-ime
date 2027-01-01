@@ -283,6 +283,16 @@ def _synthetic_unloaded_models(cfg: ImeConfig) -> dict[str, Any]:
             "state": "unloaded", "ready": False, "device": "UNINITIALIZED",
             "model_dir": str(odir), "error": None,
         },
+        "speaker": {
+            "state": "unloaded", "ready": False, "available": False,
+            "device": "UNINITIALIZED", "model_dir": str(cfg.resolved_speaker_model_dir()),
+            "error": None,
+        },
+        "translation": {
+            "state": "unloaded", "ready": False, "available": False,
+            "device": "UNINITIALIZED", "model_dir": str(cfg.resolved_translation_model_dir()),
+            "error": None,
+        },
     }
 
 
@@ -442,7 +452,10 @@ class ImeController:
             "asr_cache_dir", "correction_enabled", "correction_backend", "correction_model_dir",
             "correction_llm_model", "correction_llm_server", "correction_device", "correction_threshold",
             "correction_dictionary", "correction_prompt", "ocr_model_dir", "ocr_device",
-            "ocr_min_score", "npu_lib_dir", "model_idle_unload_s",
+            "ocr_min_score", "speaker_model_dir", "speaker_diarization_enabled",
+            "speaker_max_speakers", "speaker_threshold", "translation_model_dir",
+            "translation_enabled", "translation_device", "translation_target_lang",
+            "npu_lib_dir", "model_idle_unload_s",
         )
         changed = any(getattr(old, k) != getattr(new_cfg, k) for k in model_keys)
         if changed:
@@ -556,13 +569,19 @@ class ImeController:
                     logger.warning("Inline IBus begin failed: %s", exc)
                     self._inline_session = False
                     self._inline_started = False
+            # Long dictation: segment continuous speech into committed phrases every ~20s
+            # instead of waiting for the (possibly unlimited) session limit.
+            if cfg.max_record_s > 0:
+                vad_max_utterance_s = max(4.0, min(20.0, float(cfg.max_record_s)))
+            else:
+                vad_max_utterance_s = 20.0
             self._vad = AdaptiveVoiceVad(
                 sample_rate=16000,
                 chunk_ms=30,
                 min_speech_ms=140,
                 silence_hangover_ms=650,
                 pre_roll_ms=320,
-                max_utterance_s=cfg.max_record_s,
+                max_utterance_s=vad_max_utterance_s,
                 energy_margin=2.5,
                 min_rms_floor=cfg.vad_min_rms,
             )
@@ -615,7 +634,11 @@ class ImeController:
             self._level = 0.55 * self._level + 0.45 * level
             vad = self._vad
             sid = self._session
-            if not self._finish_requested and (now - self._started_at) >= cfg.max_record_s:
+            if (
+                not self._finish_requested
+                and cfg.max_record_s > 0
+                and (now - self._started_at) >= cfg.max_record_s
+            ):
                 self._finish_requested = True
                 self._finish_reason = "max_duration"
         if vad is None:

@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "opendive-ime"
-version = "0.2.0"
-description = "Lightweight GNOME voice input method (independent IBus inline engine + floating capsule) with NPU SenseVoice ASR, MacBERT auto-correction and PP-OCRv6 clipboard OCR"
+version = "0.2.2"
+description = "Lightweight GNOME voice input method, clipboard OCR and live captions with NPU ASR, auto-correction, speaker diarization and local NLLB translation"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -16,6 +16,8 @@ dependencies = [
     "pillow>=11.0.0",
     "pyclipper>=1.3.0",
     "rapidocr>=3.0.0",
+    "tokenizers>=0.20,<0.23",
+    "ctranslate2>=4.5.0",
 ]
 
 [project.scripts]

@@ -60,7 +60,16 @@ _STUTTER_RE = re.compile(
     r"(我|你|他|她|它|咱|我们|你们|他们|这个|那个|就是|然后|的|了|是|就|在|和|跟|把|给|要|想|说|一个|一下)\1+"
 )
 _MULTI_SPACE_RE = re.compile(r"[ \t]{2,}")
-_CJK_SPACE_RE = re.compile(r"(?<=[\u3400-\u9fff])\s+(?=[\u3400-\u9fff])")
+# CJK ideographs + Japanese kana + Japanese iteration/prolonged marks: no word spaces.
+_JP_CJK_CHARS = r"\u3040-\u30ff\u31f0-\u31ff\uff65-\uff9f\u3400-\u4dbf\u4e00-\u9fff々〆ヵヶー"
+_CJK_SPACE_RE = re.compile(rf"(?<=[{_JP_CJK_CHARS}])\s+(?=[{_JP_CJK_CHARS}])")
+_JP_PUNCT_SPACE_RE = re.compile(rf"(?<=[。、！？…])\s+(?=[{_JP_CJK_CHARS}])")
+
+
+def normalize_ja_spacing(text: str) -> str:
+    """Remove word-separating spaces inside Japanese/CJK runs (SenseVoice adds token spaces)."""
+    s = _CJK_SPACE_RE.sub("", text or "")
+    return _JP_PUNCT_SPACE_RE.sub("", s)
 _DUP_PUNCT_RE = re.compile(r"([，。！？、；：,!?;:])\1+")
 _TRAILING_COMMA_RE = re.compile(r"[，,、；;:：]\s*$")
 
@@ -101,7 +110,7 @@ def apply_rules(text: str, cfg: ImeConfig | None = None) -> str:
     t_lines = []
     for line in t.split("\n"):
         s = _MULTI_SPACE_RE.sub(" ", line).strip()
-        s = _CJK_SPACE_RE.sub("", s)
+        s = normalize_ja_spacing(s)
         s = re.sub(r"\s+([，。！？、；：,.!?;:])", r"\1", s)
         t_lines.append(s)
     t = "\n".join(x for x in t_lines).strip()

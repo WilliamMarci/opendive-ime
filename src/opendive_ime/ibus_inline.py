@@ -51,7 +51,7 @@ def component_xml(python_exec: str | None = None, project_root: Path | None = No
   <version>0.1.0</version>
   <author>openDive</author>
   <license>MIT</license>
-  <homepage>https://github.com/amadeus/openDive</homepage>
+  <homepage>https://github.com/WilliamMarci/opendive-ime</homepage>
   <textdomain>opendive</textdomain>
   <engines>
     <engine>

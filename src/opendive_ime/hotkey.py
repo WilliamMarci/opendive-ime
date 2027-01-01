@@ -24,6 +24,7 @@ CUSTOM_KEY_SCHEMA = "org.gnome.settings-daemon.plugins.media-keys.custom-keybind
 CUSTOM_BASE = "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/"
 BINDING_NAME = "openDive 语音输入"
 OCR_BINDING_NAME = "openDive OCR 识别"
+LIVE_CAPTION_BINDING_NAME = "openDive 实时字幕"
 
 _MOD_ORDER = ("Control", "Alt", "Shift", "Super")
 _MOD_ALIASES = {
@@ -229,11 +230,16 @@ def current_hotkey(name: str = BINDING_NAME) -> dict[str, Any]:
         return {"registered": False, "error": str(exc)}
 
 
-def register_ime_hotkeys(voice_accel: str, ocr_accel: str) -> dict[str, dict[str, Any]]:
-    """Register both independent global hotkeys (voice input & clipboard OCR)."""
+def register_ime_hotkeys(
+    voice_accel: str, ocr_accel: str, live_caption_accel: str = ""
+) -> dict[str, dict[str, Any]]:
+    """Register independent global hotkeys (voice input, clipboard OCR, live captions)."""
     return {
         "voice": register_hotkey(voice_accel, hotkey_command("toggle"), name=BINDING_NAME),
         "ocr": register_hotkey(ocr_accel, hotkey_command("ocr"), name=OCR_BINDING_NAME),
+        "live_captions": register_hotkey(
+            live_caption_accel, hotkey_command("live-captions"), name=LIVE_CAPTION_BINDING_NAME
+        ),
     }
 
 

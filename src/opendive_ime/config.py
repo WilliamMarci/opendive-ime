@@ -21,6 +21,30 @@ DEFAULT_CORRECTION_PROMPT = (
 
 DEFAULT_HOTKEY = "<Control><Alt>v"
 DEFAULT_OCR_HOTKEY = "<Control><Alt>o"
+DEFAULT_LIVE_CAPTION_HOTKEY = ""
+
+
+def expand_user_path(raw: str) -> Path:
+    """Expand ~, $HOME and {HOME} placeholders in user-supplied paths."""
+    s = str(raw or "").strip()
+    if not s:
+        return Path("")
+    home = str(Path.home())
+    s = s.replace("{HOME}", home).replace("${HOME}", home).replace("$HOME", home)
+    return Path(s).expanduser()
+
+
+def portable_path(raw: str | Path) -> str:
+    """Store paths under the user's home directory as {HOME}/... for portability."""
+    s = str(raw or "").strip()
+    if not s:
+        return ""
+    try:
+        p = expand_user_path(s)
+        rel = p.relative_to(Path.home())
+        return "{HOME}/" + rel.as_posix() if rel.parts else "{HOME}"
+    except Exception:
+        return s
 
 
 def config_dir() -> Path:
@@ -109,6 +133,34 @@ def default_corrector_model_dir() -> str:
     return found or str(user_models_dir() / "corrector-csc")
 
 
+def default_speaker_model_dir() -> str:
+    env = os.environ.get("OPENDIVE_IME_SPEAKER_MODEL_DIR")
+    if env:
+        return env
+    found = _first_existing(
+        [
+            user_models_dir() / "speaker-campplus",
+            REPO_ROOT / "models" / "speaker-campplus",
+            HOME / "models" / "speaker-campplus",
+        ]
+    )
+    return found or str(user_models_dir() / "speaker-campplus")
+
+
+def default_translation_model_dir() -> str:
+    env = os.environ.get("OPENDIVE_IME_TRANSLATION_MODEL_DIR")
+    if env:
+        return env
+    found = _first_existing(
+        [
+            user_models_dir() / "nllb-200-distilled-600M",
+            REPO_ROOT / "models" / "nllb-200-distilled-600M",
+            HOME / "models" / "nllb-200-distilled-600M",
+        ]
+    )
+    return found or str(user_models_dir() / "nllb-200-distilled-600M")
+
+
 def default_ocr_model_dir() -> str:
     env = os.environ.get("OPENDIVE_IME_OCR_MODEL_DIR")
     if env:
@@ -163,6 +215,7 @@ class ImeConfig:
     # --- General ---
     hotkey: str = DEFAULT_HOTKEY
     ocr_hotkey: str = DEFAULT_OCR_HOTKEY
+    live_caption_hotkey: str = DEFAULT_LIVE_CAPTION_HOTKEY  # empty = no global hotkey
     autostart: bool = False
     model_idle_unload_s: float = 45.0  # 0 = unload models right after each use
     input_mode: str = "inline"  # inline (independent IBus engine) | capsule (no IBus switching)
@@ -175,7 +228,7 @@ class ImeConfig:
     auto_stop_silence_s: float = 1.2
     stream_partial_interval_s: float = 0.75
     vad_min_rms: float = 0.003
-    max_record_s: float = 60.0
+    max_record_s: float = 600.0  # 0 = unlimited: long dictation stops after trailing silence
     idle_no_speech_s: float = 0.0  # 0 = never auto-cancel before speech; wait for manual stop or max_record_s
     collapse_delay_s: float = 1.6
     dot_linger_s: float = 3.0  # 10px dot stays visible this long after collapsing, then fades away
@@ -218,6 +271,37 @@ class ImeConfig:
     ocr_device: str = "NPU"
     ocr_min_score: float = 0.5
 
+    # --- Live captions (system/app audio or microphone -> overlay subtitles) ---
+    live_caption_font: str = "Unifont"
+    live_caption_font_size: int = 18
+    live_caption_bold: bool = False
+    live_caption_text_color: str = "#ffffff"
+    live_caption_bg_opacity: int = 65  # percent 0..100
+    live_caption_hold_s: float = 6.0  # time an older line stays fully visible before fading
+    live_caption_fade_s: float = 2.5  # fade-out duration after the hold time
+    live_caption_width_px: int = 760
+    live_caption_locked: bool = False  # locked: no dragging, mouse click-through
+    live_caption_source_mode: str = "system"  # system | app | mic
+    live_caption_source_id: str = ""  # app node serial or microphone source name
+    live_caption_source_name: str = ""  # human-readable label (also used to re-find apps)
+    live_caption_translation_color: str = "#8ecdf7"  # color of translated subtitle line
+
+    # --- Live caption speaker diarization (online voiceprint clustering) ---
+    speaker_diarization_enabled: bool = False
+    speaker_model_dir: str = field(default_factory=default_speaker_model_dir)
+    speaker_max_speakers: int = 4
+    speaker_threshold: float = 0.55
+    speaker_recluster_interval_s: float = 15.0  # periodically re-cluster voiceprints
+    speaker_window_s: float = 120.0  # sliding time window for speaker clustering (0 = all history)
+    speaker_label_bold: bool = True
+    speaker_label_font_size: int = 0  # 0 = follow caption font size
+
+    # --- Live caption translation (NLLB-200, OpenVINO GPU/CPU) ---
+    translation_enabled: bool = False
+    translation_model_dir: str = field(default_factory=default_translation_model_dir)
+    translation_device: str = "CPU"  # CTranslate2 INT8 CPU lightweight backend
+    translation_target_lang: str = "zho_Hans"  # NLLB target language code
+
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
@@ -247,15 +331,23 @@ class ImeConfig:
     # --- Resolved helpers ---
     def resolved_asr_model_dir(self) -> Path:
         raw = (self.asr_model_dir or "").strip()
-        return Path(raw).expanduser() if raw else Path(default_asr_model_dir())
+        return expand_user_path(raw) if raw else Path(default_asr_model_dir())
 
     def resolved_corrector_model_dir(self) -> Path:
         raw = (self.correction_model_dir or "").strip()
-        return Path(raw).expanduser() if raw else Path(default_corrector_model_dir())
+        return expand_user_path(raw) if raw else Path(default_corrector_model_dir())
 
     def resolved_ocr_model_dir(self) -> Path:
         raw = (self.ocr_model_dir or "").strip()
-        return Path(raw).expanduser() if raw else Path(default_ocr_model_dir())
+        return expand_user_path(raw) if raw else Path(default_ocr_model_dir())
+
+    def resolved_speaker_model_dir(self) -> Path:
+        raw = (self.speaker_model_dir or "").strip()
+        return expand_user_path(raw) if raw else Path(default_speaker_model_dir())
+
+    def resolved_translation_model_dir(self) -> Path:
+        raw = (self.translation_model_dir or "").strip()
+        return expand_user_path(raw) if raw else Path(default_translation_model_dir())
 
     def ocr_cache_path(self) -> Path:
         dev = self.ocr_device.strip().lower() or "cpu"
@@ -263,7 +355,7 @@ class ImeConfig:
 
     def resolved_llm_model(self) -> Path:
         raw = (self.correction_llm_model or "").strip()
-        return Path(raw).expanduser() if raw else Path(default_llm_model_path())
+        return expand_user_path(raw) if raw else Path(default_llm_model_path())
 
     def resolved_llm_server(self) -> str:
         raw = (self.correction_llm_server or "").strip()
@@ -271,7 +363,7 @@ class ImeConfig:
 
     def asr_cache_path(self) -> Path:
         if self.asr_cache_dir.strip():
-            return Path(self.asr_cache_dir).expanduser()
+            return expand_user_path(self.asr_cache_dir)
         dev = self.asr_device.strip().lower()
         sub = "ov_sensevoice_npu" if dev == "npu" else f"ov_sensevoice_{dev or 'cpu'}"
         return cache_root() / sub
@@ -286,6 +378,7 @@ class ImeConfig:
         c.strip_final_punctuation = bool(c.strip_final_punctuation)
         c.hotkey = (c.hotkey or "").strip()
         c.ocr_hotkey = (c.ocr_hotkey or "").strip()
+        c.live_caption_hotkey = (c.live_caption_hotkey or "").strip()
         c.model_idle_unload_s = max(0.0, min(3600.0, float(c.model_idle_unload_s)))
         c.ocr_device = (c.ocr_device or "NPU").strip().upper()
         if c.ocr_device not in ("NPU", "GPU", "CPU"):
@@ -302,11 +395,12 @@ class ImeConfig:
         if c.correction_device not in ("NPU", "GPU", "CPU"):
             c.correction_device = "NPU"
         c.bottom_margin_px = max(0, min(200, int(c.bottom_margin_px)))
-        c.auto_stop_silence_s = max(0.3, min(4.0, float(c.auto_stop_silence_s)))
+        c.auto_stop_silence_s = max(0.3, min(30.0, float(c.auto_stop_silence_s)))
         c.stream_partial_interval_s = max(0.35, min(3.0, float(c.stream_partial_interval_s)))
         c.vad_min_rms = max(0.0005, min(0.1, float(c.vad_min_rms)))
         c.correction_port = max(1024, min(65535, int(c.correction_port)))
-        c.max_record_s = max(3.0, min(600.0, float(c.max_record_s)))
+        raw_max_record = float(c.max_record_s)
+        c.max_record_s = 0.0 if raw_max_record <= 0.0 else max(3.0, min(3600.0, raw_max_record))
         c.input_mode = (c.input_mode or "inline").strip().lower()
         if c.input_mode not in ("capsule", "inline"):
             c.input_mode = "inline"
@@ -324,6 +418,39 @@ class ImeConfig:
         c.asr_fixed_lfr_frames = max(8, min(1000, int(c.asr_fixed_lfr_frames)))
         c.correction_threshold = max(0.05, min(0.99, float(c.correction_threshold)))
         c.correction_timeout_s = max(0.3, min(60.0, float(c.correction_timeout_s)))
+        c.live_caption_font = (c.live_caption_font or "Unifont").strip() or "Unifont"
+        c.live_caption_font_size = max(10, min(96, int(c.live_caption_font_size)))
+        c.live_caption_bold = bool(c.live_caption_bold)
+        color = (c.live_caption_text_color or "#ffffff").strip()
+        h = color.lstrip("#")
+        if not (color.startswith("#") and len(h) in (3, 6) and all(ch in "0123456789abcdefABCDEF" for ch in h)):
+            color = "#ffffff"
+        c.live_caption_text_color = color
+        c.live_caption_bg_opacity = max(0, min(100, int(c.live_caption_bg_opacity)))
+        c.live_caption_hold_s = max(0.0, min(60.0, float(c.live_caption_hold_s)))
+        c.live_caption_fade_s = max(0.5, min(10.0, float(c.live_caption_fade_s)))
+        c.live_caption_width_px = max(240, min(1600, int(c.live_caption_width_px)))
+        c.live_caption_locked = bool(c.live_caption_locked)
+        c.live_caption_source_mode = (c.live_caption_source_mode or "system").strip().lower()
+        if c.live_caption_source_mode not in ("system", "app", "mic"):
+            c.live_caption_source_mode = "system"
+        c.live_caption_source_id = (c.live_caption_source_id or "").strip()
+        c.live_caption_source_name = (c.live_caption_source_name or "").strip()
+        tcolor = (c.live_caption_translation_color or "#8ecdf7").strip()
+        th = tcolor.lstrip("#")
+        if not (tcolor.startswith("#") and len(th) in (3, 6) and all(ch in "0123456789abcdefABCDEF" for ch in th)):
+            tcolor = "#8ecdf7"
+        c.live_caption_translation_color = tcolor
+        c.speaker_diarization_enabled = bool(c.speaker_diarization_enabled)
+        c.speaker_max_speakers = max(1, min(16, int(c.speaker_max_speakers)))
+        c.speaker_threshold = max(0.2, min(0.95, float(c.speaker_threshold)))
+        c.speaker_recluster_interval_s = max(0.0, min(300.0, float(c.speaker_recluster_interval_s)))
+        c.speaker_window_s = max(0.0, min(3600.0, float(c.speaker_window_s)))
+        c.speaker_label_bold = bool(c.speaker_label_bold)
+        c.speaker_label_font_size = max(0, min(96, int(c.speaker_label_font_size)))
+        c.translation_enabled = bool(c.translation_enabled)
+        c.translation_device = "CPU"
+        c.translation_target_lang = (c.translation_target_lang or "zho_Hans").strip() or "zho_Hans"
         return c
 
     def save(self, path: Path | None = None) -> Path:
@@ -341,6 +468,14 @@ def load_config(path: Path | None = None) -> ImeConfig:
         try:
             data = json.loads(p.read_text(encoding="utf-8"))
             if isinstance(data, dict):
+                # Migrate old config: previous live_caption_fade_s was the total fade-out
+                # time; now it is split into hold time + 2.5s fade duration.
+                if "live_caption_hold_s" not in data and "live_caption_fade_s" in data:
+                    try:
+                        data["live_caption_hold_s"] = max(0.0, min(60.0, float(data["live_caption_fade_s"])))
+                    except Exception:
+                        data["live_caption_hold_s"] = 6.0
+                    data["live_caption_fade_s"] = 2.5
                 return ImeConfig.from_dict(data).normalize()
         except Exception:
             pass

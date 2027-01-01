@@ -407,6 +407,11 @@ class SenseVoiceNpuAsr:
         text = _SPECIAL_TAG_RE.sub("", text).strip()
         # Clean stray spaces around CJK punctuation
         text = re.sub(r"\s+([，。！？、；：,.!?;:])", r"\1", text)
+        # Japanese/Chinese have no word spaces (SenseVoice sentencepiece tokens add them).
+        if lang_tag and ("ja" in lang_tag.lower() or "zh" in lang_tag.lower() or "yue" in lang_tag.lower()):
+            from opendive_ime.corrector import normalize_ja_spacing
+
+            text = normalize_ja_spacing(text)
         return text, lang_tag
 
     def transcribe(

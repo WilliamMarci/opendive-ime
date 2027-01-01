@@ -72,6 +72,8 @@ INTROSPECTION_XML = """
     <method name="Stop"><arg type="s" direction="out"/></method>
     <method name="Cancel"><arg type="s" direction="out"/></method>
     <method name="Ocr"><arg type="s" direction="out"/></method>
+    <method name="ToggleLiveCaptions"><arg type="s" direction="out"/></method>
+    <method name="ToggleCaptionRecording"><arg type="s" direction="out"/></method>
     <method name="Status"><arg type="s" direction="out"/></method>
     <method name="Reload"><arg type="s" direction="out"/></method>
     <method name="ShowSettings"><arg type="s" direction="out"/></method>
@@ -276,6 +278,19 @@ class ImeCapsule:
         self._ptt_watcher: Any = None
         self._tray_toggle_item: Any = None
         self._tray_ocr_item: Any = None
+        self._tray_caption_item: Any = None
+        self._tray_record_item: Any = None
+        self._tray_toggle_label: Any = None
+        self._tray_ocr_label: Any = None
+        self._tray_caption_label: Any = None
+        self._tray_record_label: Any = None
+        self._tray_settings_label: Any = None
+        self._tray_reset_label: Any = None
+        self._tray_quit_label: Any = None
+        self._live_caption_active = False
+        self._live_caption_engine: Any = None
+        self._caption_window: Any = None
+        self._caption_recording = False
 
         self._palette = resolve_palette(self.cfg.accent_color, self.cfg.color_scheme)
         self._width_target = 150.0
@@ -805,25 +820,46 @@ class ImeCapsule:
     def _tray_tr(self, text: str) -> str:
         return tr(self.cfg.ui_language, text)
 
+    def _set_tray_label(self, item: Any, label_widget: Any, text: str) -> None:
+        try:
+            if label_widget is not None:
+                label_widget.set_label(text)
+            elif item is not None:
+                item.set_label(text)
+        except Exception:
+            pass
+
     def _apply_tray_language(self) -> None:
         lang = self.cfg.ui_language
         state = self._state
         busy = state in PROCESSING_STATES
-        if self._tray_toggle_item is not None:
-            if state == "listening":
-                self._tray_toggle_item.set_label(tr(lang, "tray_stop_dictation"))
-            elif busy:
-                self._tray_toggle_item.set_label(tr(lang, "tray_working"))
-            else:
-                self._tray_toggle_item.set_label(tr(lang, "tray_start_dictation"))
-        if self._tray_ocr_item is not None:
-            self._tray_ocr_item.set_label(tr(lang, "tray_ocr_clipboard"))
-        if self._tray_settings_item is not None:
-            self._tray_settings_item.set_label(tr(lang, "tray_settings"))
-        if self._tray_reset_item is not None:
-            self._tray_reset_item.set_label(tr(lang, "tray_reset_position"))
-        if self._tray_quit_item is not None:
-            self._tray_quit_item.set_label(tr(lang, "tray_quit"))
+        if state == "listening":
+            toggle_text = tr(lang, "tray_stop_dictation")
+        elif busy:
+            toggle_text = tr(lang, "tray_working")
+        else:
+            toggle_text = tr(lang, "tray_start_dictation")
+        self._set_tray_label(self._tray_toggle_item, self._tray_toggle_label, toggle_text)
+        self._set_tray_label(self._tray_ocr_item, self._tray_ocr_label, tr(lang, "tray_ocr_clipboard"))
+        cap_text = tr(lang, "tray_caption_stop" if self._live_caption_active else "tray_caption_start")
+        self._set_tray_label(self._tray_caption_item, self._tray_caption_label, cap_text)
+        rec_text = tr(lang, "tray_record_stop" if self._caption_recording else "tray_record_start")
+        self._set_tray_label(self._tray_record_item, self._tray_record_label, rec_text)
+        self._set_tray_label(self._tray_settings_item, self._tray_settings_label, tr(lang, "tray_settings"))
+        self._set_tray_label(self._tray_reset_item, self._tray_reset_label, tr(lang, "tray_reset_position"))
+        self._set_tray_label(self._tray_quit_item, self._tray_quit_label, tr(lang, "tray_quit"))
+
+    def _make_tray_item(self, icon_name: str, text: str, cb: Any) -> tuple[Any, Any]:
+        item = Gtk.MenuItem()
+        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        img = Gtk.Image.new_from_icon_name(icon_name, Gtk.IconSize.MENU)
+        lbl = Gtk.Label(label=text)
+        lbl.set_xalign(0.0)
+        box.pack_start(img, False, False, 0)
+        box.pack_start(lbl, True, True, 0)
+        item.add(box)
+        item.connect("activate", lambda *_: cb())
+        return item, lbl
 
     def _update_tray_state(self, state: str) -> None:
         if self._tray_toggle_item is None:
@@ -893,22 +929,35 @@ class ImeCapsule:
             ind.set_title("openDive 语音输入法")
             ind.set_status(AppIndicator3.IndicatorStatus.ACTIVE)
             menu = Gtk.Menu()
-            self._tray_toggle_item = Gtk.MenuItem(label=tr(lang, "tray_start_dictation"))
-            self._tray_toggle_item.connect("activate", lambda *_: self.controller.toggle())
+            self._tray_toggle_item, self._tray_toggle_label = self._make_tray_item(
+                "audio-input-microphone-symbolic", tr(lang, "tray_start_dictation"), self.controller.toggle
+            )
             menu.append(self._tray_toggle_item)
-            self._tray_ocr_item = Gtk.MenuItem(label=tr(lang, "tray_ocr_clipboard"))
-            self._tray_ocr_item.connect("activate", lambda *_: self._start_ocr_from_clipboard())
+            self._tray_ocr_item, self._tray_ocr_label = self._make_tray_item(
+                "scanner-symbolic", tr(lang, "tray_ocr_clipboard"), self._start_ocr_from_clipboard
+            )
             menu.append(self._tray_ocr_item)
+            self._tray_caption_item, self._tray_caption_label = self._make_tray_item(
+                "media-view-subtitles-symbolic", tr(lang, "tray_caption_start"), self._toggle_live_captions
+            )
+            menu.append(self._tray_caption_item)
+            self._tray_record_item, self._tray_record_label = self._make_tray_item(
+                "media-record-symbolic", tr(lang, "tray_record_start"), self._toggle_caption_recording
+            )
+            menu.append(self._tray_record_item)
             menu.append(Gtk.SeparatorMenuItem())
-            self._tray_settings_item = Gtk.MenuItem(label=tr(lang, "tray_settings"))
-            self._tray_settings_item.connect("activate", lambda *_: self._open_settings())
+            self._tray_settings_item, self._tray_settings_label = self._make_tray_item(
+                "preferences-system-symbolic", tr(lang, "tray_settings"), self._open_settings
+            )
             menu.append(self._tray_settings_item)
-            self._tray_reset_item = Gtk.MenuItem(label=tr(lang, "tray_reset_position"))
-            self._tray_reset_item.connect("activate", lambda *_: self._reset_position())
+            self._tray_reset_item, self._tray_reset_label = self._make_tray_item(
+                "view-refresh-symbolic", tr(lang, "tray_reset_position"), self._reset_position
+            )
             menu.append(self._tray_reset_item)
             menu.append(Gtk.SeparatorMenuItem())
-            self._tray_quit_item = Gtk.MenuItem(label=tr(lang, "tray_quit"))
-            self._tray_quit_item.connect("activate", lambda *_: self.quit())
+            self._tray_quit_item, self._tray_quit_label = self._make_tray_item(
+                "application-exit-symbolic", tr(lang, "tray_quit"), self.quit
+            )
             menu.append(self._tray_quit_item)
             menu.show_all()
             ind.set_menu(menu)
@@ -1087,6 +1136,14 @@ class ImeCapsule:
         add(toggle_label, lambda: self.controller.toggle(), sensitive=state == "listening" or state not in PROCESSING_STATES)
         add(self._menu_tr("取消录音"), lambda: self.controller.cancel_listening(), sensitive=state == "listening")
         add(self._menu_tr("tray_ocr_clipboard"), self._start_ocr_from_clipboard, sensitive=not self.controller.is_busy())
+        add(
+            self._menu_tr("tray_caption_stop" if self._live_caption_active else "tray_caption_start"),
+            self._toggle_live_captions,
+        )
+        add(
+            self._menu_tr("tray_record_stop" if self._caption_recording else "tray_record_start"),
+            self._toggle_caption_recording,
+        )
         menu.append(Gtk.SeparatorMenuItem())
         add(self._menu_tr("tray_settings"), self._open_settings)
         add(self._menu_tr("重置位置到底部中央"), self._reset_position)
@@ -1118,6 +1175,194 @@ class ImeCapsule:
         except Exception as exc:
             logger.warning("Failed to open settings: %s", exc)
 
+    # ------------------------------------------------------- live captions
+    def _ensure_caption_window(self) -> Any:
+        if self._caption_window is None:
+            from opendive_ime.caption_window import LiveCaptionWindow
+
+            self._caption_window = LiveCaptionWindow(self.cfg)
+        return self._caption_window
+
+    def _on_caption_update_threadsafe(self, lines: list[Any]) -> None:
+        GLib.idle_add(self._apply_caption_lines, list(lines))
+
+    def _apply_caption_lines(self, lines: list[Any]) -> bool:
+        if self._live_caption_active and self._caption_window is not None:
+            try:
+                self._caption_window.update_lines(lines)
+            except Exception:
+                logger.debug("Caption window update failed", exc_info=True)
+        return False
+
+    def _start_live_captions(self) -> str:
+        if self._live_caption_active:
+            return "on"
+        from opendive_ime.live_caption import LiveCaptionEngine
+
+        win = self._ensure_caption_window()
+        try:
+            win.apply_config(self.cfg)
+            win.update_lines([])
+        except Exception:
+            pass
+        engine = LiveCaptionEngine(
+            get_config=lambda: self.cfg,
+            worker=self.controller.worker,
+            on_update=self._on_caption_update_threadsafe,
+        )
+        try:
+            engine.start(self.cfg)
+        except Exception as exc:
+            logger.warning("Starting live captions failed: %s", exc)
+            return f"error: {exc}"
+        self._live_caption_engine = engine
+        self._live_caption_active = True
+        try:
+            win.show_window()
+        except Exception as exc:
+            logger.warning("Showing caption window failed: %s", exc)
+        self._apply_tray_language()
+        return "on"
+
+    def _stop_live_captions(self, offer_save: bool = True) -> str:
+        engine = self._live_caption_engine
+        self._live_caption_engine = None
+        was_active = self._live_caption_active
+        self._live_caption_active = False
+        recorded: list[str] | None = None
+        if self._caption_recording:
+            self._caption_recording = False
+            if engine is not None:
+                try:
+                    recorded = engine.stop_recording()
+                except Exception:
+                    recorded = []
+            else:
+                recorded = []
+        if engine is not None:
+            try:
+                engine.stop()
+            except Exception:
+                pass
+        if self._caption_window is not None:
+            try:
+                self._caption_window.hide_window()
+            except Exception:
+                pass
+        if was_active:
+            self._apply_tray_language()
+        if recorded is not None and offer_save:
+            self._offer_save_captions(recorded)
+        return "off"
+
+    def _toggle_live_captions(self, *_args: Any) -> str:
+        if self._live_caption_active:
+            return self._stop_live_captions()
+        return self._start_live_captions()
+
+    # ------------------------------------------------------- caption recording
+    def _toggle_caption_recording(self, *_args: Any) -> str:
+        if self._caption_recording:
+            return self._finish_caption_recording()
+        return self._start_caption_recording()
+
+    def _start_caption_recording(self) -> str:
+        if not self._live_caption_active:
+            out = self._start_live_captions()
+            if out.startswith("error"):
+                return out
+        engine = self._live_caption_engine
+        if engine is None:
+            return "error"
+        engine.start_recording()
+        self._caption_recording = True
+        self._apply_tray_language()
+        logger.info("Live caption recording started")
+        return "recording"
+
+    def _finish_caption_recording(self) -> str:
+        engine = self._live_caption_engine
+        lines: list[str] = []
+        if engine is not None:
+            try:
+                lines = engine.stop_recording()
+            except Exception:
+                lines = []
+        was = self._caption_recording
+        self._caption_recording = False
+        self._apply_tray_language()
+        if was:
+            logger.info("Live caption recording stopped (%d lines)", len(lines))
+            self._offer_save_captions(lines)
+        return "saved"
+
+    def _offer_save_captions(self, lines: list[str]) -> None:
+        GLib.idle_add(self._save_caption_dialog, list(lines))
+
+    def _save_caption_dialog(self, lines: list[str]) -> bool:
+        try:
+            lang = self.cfg.ui_language
+            title = tr(lang, "dlg_save_caption")
+            accept_label = tr(lang, "btn_save")
+            cancel_label = tr(lang, "btn_cancel")
+            default_name = "captions_" + time.strftime("%Y%m%d_%H%M%S") + ".txt"
+            chooser = Gtk.FileChooserDialog(
+                title=title,
+                transient_for=self.win,
+                action=Gtk.FileChooserAction.SAVE,
+            )
+            chooser.add_buttons(cancel_label, Gtk.ResponseType.CANCEL, accept_label, Gtk.ResponseType.ACCEPT)
+            chooser.set_default_response(Gtk.ResponseType.ACCEPT)
+            chooser.set_modal(True)
+            try:
+                chooser.set_default_size(720, 460)
+            except Exception:
+                pass
+            try:
+                chooser.set_position(Gtk.WindowPosition.CENTER)
+            except Exception:
+                pass
+            try:
+                chooser.set_do_overwrite_confirmation(True)
+            except Exception:
+                pass
+            try:
+                chooser.set_current_name(default_name)
+            except Exception:
+                pass
+            try:
+                folder = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOCUMENTS)
+                if not folder:
+                    folder = str(Path.home())
+                chooser.set_current_folder(folder)
+            except Exception:
+                pass
+            try:
+                flt = Gtk.FileFilter()
+                flt.set_name(tr(lang, "filter_text_files"))
+                flt.add_pattern("*.txt")
+                flt.add_pattern("*.md")
+                chooser.add_filter(flt)
+            except Exception:
+                pass
+            resp = chooser.run()
+            path = chooser.get_filename() if resp == Gtk.ResponseType.ACCEPT else None
+            try:
+                chooser.destroy()
+            except Exception:
+                pass
+            if not path:
+                logger.info("Caption save cancelled")
+                return False
+            text = "\n".join(lines)
+            if text and not text.endswith("\n"):
+                text += "\n"
+            Path(path).write_text(text, encoding="utf-8")
+            logger.info("Captions saved to %s (%d lines)", path, len(lines))
+        except Exception as exc:
+            logger.warning("Saving captions failed: %s", exc)
+        return False
+
     def _reload_config(self) -> str:
         old_cfg = self.cfg
         cfg = load_config()
@@ -1126,6 +1371,23 @@ class ImeCapsule:
         self._setup_tray()
         self._apply_tray_language()
         self.controller.reload_config(cfg)
+        if self._caption_window is not None:
+            try:
+                self._caption_window.apply_config(cfg)
+            except Exception:
+                pass
+        if self._live_caption_active:
+            source_changed = (
+                cfg.live_caption_source_mode != old_cfg.live_caption_source_mode
+                or cfg.live_caption_source_id != old_cfg.live_caption_source_id
+                or cfg.live_caption_source_name != old_cfg.live_caption_source_name
+            )
+            if source_changed:
+                self._stop_live_captions(offer_save=False)
+                self._start_live_captions()
+            elif self._live_caption_engine is not None:
+                self._live_caption_engine.reload_config(cfg, old_cfg)
+        self._apply_tray_language()
         if cfg.bottom_margin_px != old_cfg.bottom_margin_px:
             gx, gy, gw, gh = self._geo
             if abs(self._anchor_y - (gy + gh - old_cfg.bottom_margin_px - BALL_R)) < 2.5:
@@ -1237,6 +1499,10 @@ class ImeCapsule:
                 out = self.controller.state
             elif method == "Ocr":
                 out = self._start_ocr_from_clipboard()
+            elif method == "ToggleLiveCaptions":
+                out = self._toggle_live_captions()
+            elif method == "ToggleCaptionRecording":
+                out = self._toggle_caption_recording()
             elif method == "Stop":
                 if self.controller.state == "listening":
                     self.controller.toggle()
@@ -1265,10 +1531,34 @@ class ImeCapsule:
 
     def status_json(self) -> str:
         st = self.controller.status()
+        if self._live_caption_engine is not None:
+            try:
+                st["translation"] = self._live_caption_engine.translation_status()
+            except Exception:
+                pass
         st["config"] = {
             "path": str(config_path()),
             "hotkey": self.cfg.hotkey,
             "ocr_hotkey": self.cfg.ocr_hotkey,
+            "live_caption_hotkey": self.cfg.live_caption_hotkey,
+            "live_caption_font": self.cfg.live_caption_font,
+            "live_caption_font_size": self.cfg.live_caption_font_size,
+            "live_caption_bold": self.cfg.live_caption_bold,
+            "live_caption_text_color": self.cfg.live_caption_text_color,
+            "live_caption_bg_opacity": self.cfg.live_caption_bg_opacity,
+            "live_caption_hold_s": self.cfg.live_caption_hold_s,
+            "live_caption_fade_s": self.cfg.live_caption_fade_s,
+            "live_caption_width_px": self.cfg.live_caption_width_px,
+            "live_caption_locked": self.cfg.live_caption_locked,
+            "live_caption_translation_color": self.cfg.live_caption_translation_color,
+            "speaker_diarization_enabled": self.cfg.speaker_diarization_enabled,
+            "speaker_max_speakers": self.cfg.speaker_max_speakers,
+            "translation_enabled": self.cfg.translation_enabled,
+            "translation_device": self.cfg.translation_device,
+            "translation_target_lang": self.cfg.translation_target_lang,
+            "live_caption_source_mode": self.cfg.live_caption_source_mode,
+            "live_caption_source_id": self.cfg.live_caption_source_id,
+            "live_caption_source_name": self.cfg.live_caption_source_name,
             "ocr_model_dir": str(self.cfg.resolved_ocr_model_dir()),
             "model_idle_unload_s": self.cfg.model_idle_unload_s,
             "input_mode": self.cfg.input_mode,
@@ -1284,13 +1574,21 @@ class ImeCapsule:
             "anchor_x": round(self._anchor_x, 1),
             "anchor_y": round(self._anchor_y, 1),
         }
+        st["live_captions"] = {
+            "active": bool(self._live_caption_active),
+            "recording": bool(self._caption_recording),
+            "source_mode": self.cfg.live_caption_source_mode,
+            "source_id": self.cfg.live_caption_source_id,
+            "source_name": self.cfg.live_caption_source_name,
+            "error": getattr(self._live_caption_engine, "last_error", None) if self._live_caption_engine else None,
+        }
         return json.dumps(st, ensure_ascii=False)
 
     # ------------------------------------------------------------------ boot
     def start(self) -> None:
         # Ensure both GNOME hotkeys point at the installed CLI and autostart is in sync.
         try:
-            regs = register_ime_hotkeys(self.cfg.hotkey, self.cfg.ocr_hotkey)
+            regs = register_ime_hotkeys(self.cfg.hotkey, self.cfg.ocr_hotkey, self.cfg.live_caption_hotkey)
             for key, reg in regs.items():
                 if not reg.get("ok"):
                     logger.warning("%s hotkey registration failed: %s", key, reg)
@@ -1328,6 +1626,28 @@ class ImeCapsule:
         self._apply_window_position()
         self.controller.start_services()
         self._start_assistant_ptt()
+        self._start_auto_cleanup()
+
+    def _start_auto_cleanup(self) -> None:
+        self._run_cleanup_async()
+        GLib.timeout_add_seconds(6 * 3600, self._on_cleanup_timer)
+
+    def _on_cleanup_timer(self) -> bool:
+        self._run_cleanup_async()
+        return True
+
+    def _run_cleanup_async(self) -> None:
+        cfg = self.cfg
+
+        def _job() -> None:
+            try:
+                from opendive_ime.cleanup import run_auto_cleanup
+
+                run_auto_cleanup(cfg)
+            except Exception as exc:
+                logger.debug("Auto cleanup failed: %s", exc)
+
+        threading.Thread(target=_job, name="opendive-ime-cleanup", daemon=True).start()
 
     def quit(self) -> bool:
         if self._quitting:
@@ -1342,6 +1662,16 @@ class ImeCapsule:
             self._ptt_watcher = None
         self._cancel_collapse_timer()
         self._cancel_dot_timers()
+        try:
+            self._stop_live_captions(offer_save=False)
+        except Exception:
+            pass
+        if self._caption_window is not None:
+            try:
+                self._caption_window.destroy()
+            except Exception:
+                pass
+            self._caption_window = None
         if self._tray_indicator is not None:
             try:
                 self._tray_indicator.set_status(self._tray_api.IndicatorStatus.PASSIVE)

@@ -47,6 +47,27 @@ def _load_table(lang: str) -> dict[str, str]:
     return table
 
 
+_SPEAKER_NAMES_ZH = list("甲乙丙丁戊己庚辛壬癸子丑寅卯")
+_SPEAKER_NAMES_EN = [
+    "Alice", "Bob", "Charlie", "David", "Emma", "Frank", "Grace", "Henry",
+    "Ivy", "Jack", "Kate", "Leo", "Mia", "Noah", "Olivia", "Paul",
+]
+
+
+def speaker_label(lang: str | None, n: int) -> str:
+    """Compact speaker label following the UI language: 甲/乙/丙 or Alice/Bob/Charlie."""
+    idx = max(1, int(n)) - 1
+    names = _SPEAKER_NAMES_ZH if normalize_lang(lang) == "zh" else _SPEAKER_NAMES_EN
+    if idx < len(names):
+        return names[idx]
+    return f"{names[idx % len(names)]}{idx // len(names) + 1}"
+
+
+def speaker_prefix(lang: str | None, n: int) -> str:
+    """Compact label prefix with colon and one space: '甲: ' / 'Alice: '."""
+    return f"{speaker_label(lang, n)}: "
+
+
 def tr(lang: str, key: str, **kwargs: object) -> str:
     table = _load_table(normalize_lang(lang))
     val = table.get(key)
