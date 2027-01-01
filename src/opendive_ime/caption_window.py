@@ -24,6 +24,7 @@ gi.require_version("PangoCairo", "1.0")
 from gi.repository import Gdk, GLib, Gtk, Pango, PangoCairo  # noqa: E402
 
 from opendive_ime.config import load_window_state, save_window_state  # noqa: E402
+from opendive_ime.fonts import ensure_bundled_fonts  # noqa: E402
 from opendive_ime.theme import parse_hex_color, rgb_to_hex  # noqa: E402
 from opendive_ime.translations import speaker_label  # noqa: E402
 
@@ -44,6 +45,7 @@ class LiveCaptionWindow:
     """Minimal draggable subtitle box; all configuration lives in the settings window."""
 
     def __init__(self, cfg: Any) -> None:
+        ensure_bundled_fonts()
         self.cfg = cfg
         self._entries: list[dict[str, Any]] = []
         self._seen_keys: set[int] = set()

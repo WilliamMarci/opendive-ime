@@ -213,4 +213,7 @@
   <string name="sw_speaker_bold">说话人标签粗体</string>
   <string name="row_speaker_label_size">说话人标签字号（0=跟随字幕）</string>
   <string name="tip_speaker_label_size">0 表示与字幕字号相同</string>
+  <string name="row_tray_icon">托盘图标</string>
+  <string name="tray_icon_color">彩色（音波）</string>
+  <string name="tray_icon_mono">单色（音波）</string>
 </resources>

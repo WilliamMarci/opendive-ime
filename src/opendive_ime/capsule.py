@@ -849,6 +849,19 @@ class ImeCapsule:
         self._set_tray_label(self._tray_reset_item, self._tray_reset_label, tr(lang, "tray_reset_position"))
         self._set_tray_label(self._tray_quit_item, self._tray_quit_label, tr(lang, "tray_quit"))
 
+    def _apply_tray_icon(self) -> None:
+        if self._tray_indicator is None:
+            return
+        name = "tray-mono.svg" if self.cfg.tray_icon_style == "mono" else "tray-color.svg"
+        icon_path = Path(__file__).resolve().parent / "icons" / name
+        try:
+            self._tray_indicator.set_icon_full(str(icon_path), "openDive IME")
+        except Exception:
+            try:
+                self._tray_indicator.set_icon(str(icon_path))
+            except Exception as exc:
+                logger.debug("Tray icon update failed: %s", exc)
+
     def _make_tray_item(self, icon_name: str, text: str, cb: Any) -> tuple[Any, Any]:
         item = Gtk.MenuItem()
         box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
@@ -903,6 +916,7 @@ class ImeCapsule:
             try:
                 if self.cfg.show_tray:
                     self._tray_indicator.set_status(self._tray_api.IndicatorStatus.ACTIVE)
+                    self._apply_tray_icon()
                     self._apply_tray_language()
                     self._tray_toggle_item.set_sensitive(self._state not in PROCESSING_STATES)
                 else:
@@ -964,6 +978,7 @@ class ImeCapsule:
             self._tray_indicator = ind
             self._tray_api = AppIndicator3
             self._tray_menu = menu
+            self._apply_tray_icon()
             logger.info("Tray indicator registered (language=%s)", lang)
         except Exception as exc:
             logger.warning("Failed to create tray indicator: %s", exc)
@@ -1567,6 +1582,7 @@ class ImeCapsule:
             "color_scheme": self.cfg.color_scheme,
             "show_tray": self.cfg.show_tray,
             "ui_language": self.cfg.ui_language,
+            "tray_icon_style": self.cfg.tray_icon_style,
             "correction_enabled": self.cfg.correction_enabled,
             "correction_backend": self.cfg.correction_backend,
             "asr_model_dir": str(self.cfg.resolved_asr_model_dir()),

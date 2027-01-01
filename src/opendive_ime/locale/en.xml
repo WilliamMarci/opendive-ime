@@ -213,4 +213,7 @@
   <string name="sw_speaker_bold">Bold speaker label</string>
   <string name="row_speaker_label_size">Speaker label size (0 = caption size)</string>
   <string name="tip_speaker_label_size">0 means same size as caption text</string>
+  <string name="row_tray_icon">Tray icon</string>
+  <string name="tray_icon_color">Color (waveform)</string>
+  <string name="tray_icon_mono">Monochrome (waveform)</string>
 </resources>

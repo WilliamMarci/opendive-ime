@@ -224,6 +224,7 @@ class ImeConfig:
     color_scheme: str = "auto"  # auto | light | dark
     show_tray: bool = True
     ui_language: str = "zh"  # zh | en
+    tray_icon_style: str = "color"  # color | mono
     bottom_margin_px: int = 14
     auto_stop_silence_s: float = 1.2
     stream_partial_interval_s: float = 0.75
@@ -411,6 +412,9 @@ class ImeConfig:
         c.ui_language = (c.ui_language or "zh").strip().lower()
         if c.ui_language not in ("zh", "en"):
             c.ui_language = "zh"
+        c.tray_icon_style = (c.tray_icon_style or "color").strip().lower()
+        if c.tray_icon_style not in ("color", "mono"):
+            c.tray_icon_style = "color"
         c.idle_no_speech_s = max(2.0, min(60.0, float(c.idle_no_speech_s)))
         c.collapse_delay_s = max(0.4, min(10.0, float(c.collapse_delay_s)))
         c.dot_linger_s = max(0.0, min(120.0, float(c.dot_linger_s)))

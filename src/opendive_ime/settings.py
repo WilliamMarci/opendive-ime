@@ -28,6 +28,7 @@ from opendive_ime.config import (  # noqa: E402
     state_dir,
     write_autostart,
 )
+from opendive_ime.fonts import ensure_bundled_fonts  # noqa: E402
 from opendive_ime.hotkey import (  # noqa: E402
     ime_command_prefix,
     is_valid_accelerator,
@@ -111,6 +112,7 @@ def _text_btn(label: str, cb: Callable[..., None]) -> Any:
 class SettingsWindow(Adw.ApplicationWindow):
     def __init__(self, app: Adw.Application) -> None:
         super().__init__(application=app)
+        ensure_bundled_fonts()
         self.set_title("openDive IME")
         self.set_default_size(900, 820)
         self.set_size_request(500, 520)
@@ -593,6 +595,10 @@ class SettingsWindow(Adw.ApplicationWindow):
         page_appearance.add(g)
         self.sw_show_tray = self._switch(self._t("sw_show_tray"))
         g.add(self.sw_show_tray)
+        self.row_tray_icon = Adw.ComboRow()
+        self.row_tray_icon.set_title(self._t("row_tray_icon"))
+        self.row_tray_icon.set_model(Gtk.StringList.new([self._t("tray_icon_color"), self._t("tray_icon_mono")]))
+        g.add(self.row_tray_icon)
         self.row_lang = Adw.ComboRow()
         self.row_lang.set_title(self._t("row_ui_language"))
         self.row_lang.set_model(Gtk.StringList.new([self._t("lang_zh"), "English"]))
@@ -767,6 +773,7 @@ class SettingsWindow(Adw.ApplicationWindow):
     def _reset_interface(self) -> None:
         c = ImeConfig().normalize()
         self.sw_show_tray.set_active(bool(c.show_tray))
+        self.row_tray_icon.set_selected(0)
         self.row_lang.set_selected(1 if c.ui_language == "en" else 0)
         self._section_reset_done()
 
@@ -1381,6 +1388,7 @@ class SettingsWindow(Adw.ApplicationWindow):
         c = self.cfg
         self.row_lang.set_selected(1 if c.ui_language == "en" else 0)
         self.sw_show_tray.set_active(bool(c.show_tray))
+        self.row_tray_icon.set_selected(1 if c.tray_icon_style == "mono" else 0)
         self.row_asr_lang.set_selected(ASR_LANG_VALUES.index(c.asr_language) if c.asr_language in ASR_LANG_VALUES else 0)
         self.row_voice_key.set_subtitle(pretty_accelerator(c.hotkey))
         self.row_ocr_key.set_subtitle(pretty_accelerator(c.ocr_hotkey))
@@ -1484,6 +1492,7 @@ class SettingsWindow(Adw.ApplicationWindow):
         c.inline_auto_switch = bool(self.sw_inline_auto.get_active())
         c.ui_language = "en" if int(self.row_lang.get_selected()) == 1 else "zh"
         c.show_tray = bool(self.sw_show_tray.get_active())
+        c.tray_icon_style = "mono" if int(self.row_tray_icon.get_selected()) == 1 else "color"
         c.asr_language = ASR_LANG_VALUES[max(0, min(2, int(self.row_asr_lang.get_selected())))]
         acc_idx = int(self.row_accent.get_selected())
         if acc_idx == 0:

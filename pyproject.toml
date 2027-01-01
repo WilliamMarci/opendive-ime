@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "opendive-ime"
-version = "0.2.2"
+version = "0.2.3"
 description = "Lightweight GNOME voice input method, clipboard OCR and live captions with NPU ASR, auto-correction, speaker diarization and local NLLB translation"
 readme = "README.md"
 requires-python = ">=3.12"
