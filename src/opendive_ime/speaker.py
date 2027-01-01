@@ -269,10 +269,9 @@ class SpeakerEmbeddingEngine:
 
                 core = ov.Core()
                 model = core.read_model(str(self.model_path))
-                avail = list(core.available_devices)
                 ordered: list[str] = []
                 for dev in (self.device, "CPU"):
-                    if dev in avail and dev not in ordered:
+                    if dev and dev not in ordered:
                         ordered.append(dev)
                 last_err: Exception | None = None
                 for dev in ordered:

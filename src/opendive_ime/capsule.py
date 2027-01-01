@@ -239,6 +239,12 @@ def _draw_clipboard_check(cr: Any, cx: float, cy: float, rgba: tuple[float, floa
 class ImeCapsule:
     def __init__(self) -> None:
         self.cfg: ImeConfig = load_config()
+        self._startup_devices = {
+            "asr_device": self.cfg.asr_device,
+            "correction_device": self.cfg.correction_device,
+            "ocr_device": self.cfg.ocr_device,
+        }
+        self._gpu_restart_pending = False
         self.cfg_path = str(Path.home())
         self._state = "idle"
         self._text = ""
@@ -1381,6 +1387,17 @@ class ImeCapsule:
     def _reload_config(self) -> str:
         old_cfg = self.cfg
         cfg = load_config()
+        # GPU plugins are only initialized if GPU was already selected when the app started.
+        # Switching a device to GPU now is saved but takes effect after restarting the app.
+        locked = False
+        for key in ("asr_device", "correction_device", "ocr_device"):
+            configured = getattr(cfg, key)
+            started = self._startup_devices.get(key, configured)
+            if configured == "GPU" and started != "GPU":
+                setattr(cfg, key, started)
+                locked = True
+                logger.info("GPU setting for %s pending app restart", key)
+        self._gpu_restart_pending = locked
         self.cfg = cfg
         self._refresh_palette()
         self._setup_tray()
@@ -1583,6 +1600,7 @@ class ImeCapsule:
             "show_tray": self.cfg.show_tray,
             "ui_language": self.cfg.ui_language,
             "tray_icon_style": self.cfg.tray_icon_style,
+            "gpu_restart_pending": bool(self._gpu_restart_pending),
             "correction_enabled": self.cfg.correction_enabled,
             "correction_backend": self.cfg.correction_backend,
             "asr_model_dir": str(self.cfg.resolved_asr_model_dir()),

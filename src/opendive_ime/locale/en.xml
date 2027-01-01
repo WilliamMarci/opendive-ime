@@ -216,4 +216,6 @@
   <string name="row_tray_icon">Tray icon</string>
   <string name="tray_icon_color">Color (waveform)</string>
   <string name="tray_icon_mono">Monochrome (waveform)</string>
+  <string name="tip_gpu_restart">GPU takes effect after restarting the app</string>
+  <string name="toast_gpu_restart_required">Saved; GPU device setting will take effect after restarting the app</string>
 </resources>

@@ -359,10 +359,10 @@ class SenseVoiceNpuAsr:
             static_model.reshape({"x": [1, self._t_fixed, 560], "language": [1], "text_norm": [1]})
             static_model.validate_nodes_and_infer_types()
 
-            avail = list(core.available_devices)
+            # Only try the configured device and CPU fallback; never initialize GPU unless configured.
             ordered: list[str] = []
-            for d in [self._preferred_device, *self._fallback_devices]:
-                if d not in ordered and d in avail:
+            for d in [self._preferred_device, *self._fallback_devices, "CPU"]:
+                if d and d not in ordered:
                     ordered.append(d)
 
             last_err: Exception | None = None

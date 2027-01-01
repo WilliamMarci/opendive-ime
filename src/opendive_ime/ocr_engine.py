@@ -135,10 +135,10 @@ class ClipOcrEngine:
                 core = ov.Core()
                 self.cache_dir.mkdir(parents=True, exist_ok=True)
                 core.set_property({"CACHE_DIR": str(self.cache_dir)})
-                avail = set(core.available_devices)
+                # Only configured device + CPU fallback; do not enumerate/initialize GPU unless configured.
                 ordered: list[str] = []
-                for d in (self.device_pref, "NPU" if self.device_pref != "NPU" else "GPU", "CPU"):
-                    if d in avail and d not in ordered:
+                for d in (self.device_pref, "CPU"):
+                    if d and d not in ordered:
                         ordered.append(d)
                 t0 = time.perf_counter()
                 det_model = core.read_model(str(det_path))

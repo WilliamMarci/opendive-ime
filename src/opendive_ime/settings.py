@@ -366,10 +366,12 @@ class SettingsWindow(Adw.ApplicationWindow):
         self.row_asr_device = Adw.ComboRow()
         self.row_asr_device.set_title(self._t("row_asr_device"))
         self.row_asr_device.set_model(Gtk.StringList.new(DEVICES))
+        self.row_asr_device.set_tooltip_text(self._t("tip_gpu_restart"))
         self.row_corr_dir = self._dir_row(self._t("row_corr_dir"), self._t("dlg_choose_corr_dir"))
         self.row_corr_device = Adw.ComboRow()
         self.row_corr_device.set_title(self._t("row_corr_device"))
         self.row_corr_device.set_model(Gtk.StringList.new(DEVICES))
+        self.row_corr_device.set_tooltip_text(self._t("tip_gpu_restart"))
         self.row_unload = _spin(self._t("row_unload"), self.cfg.model_idle_unload_s, 0, 600, 5, 0)
         self.row_unload.set_tooltip_text(self._t("tip_unload"))
         self.row_download = Adw.ActionRow()
@@ -421,6 +423,7 @@ class SettingsWindow(Adw.ApplicationWindow):
         self.row_ocr_device = Adw.ComboRow()
         self.row_ocr_device.set_title(self._t("row_ocr_device"))
         self.row_ocr_device.set_model(Gtk.StringList.new(DEVICES))
+        self.row_ocr_device.set_tooltip_text(self._t("tip_gpu_restart"))
         self.row_ocr_download = Adw.ActionRow()
         self.row_ocr_download.set_title(self._t("row_download"))
         self.row_ocr_download.set_subtitle("")
@@ -1697,6 +1700,10 @@ class SettingsWindow(Adw.ApplicationWindow):
         if cfg.live_caption_hotkey and not is_valid_accelerator(cfg.live_caption_hotkey):
             self._toast(self._t("toast_caption_hotkey_invalid"))
             return
+        gpu_changed = any(
+            getattr(cfg, key) == "GPU" and getattr(self.cfg, key) != "GPU"
+            for key in ("asr_device", "correction_device", "ocr_device")
+        )
         try:
             cfg.save()
         except Exception as exc:
@@ -1727,7 +1734,10 @@ class SettingsWindow(Adw.ApplicationWindow):
             self._retranslate()
         else:
             self._update_download_row()
-        self._toast(self._t("toast_saved"))
+        if gpu_changed:
+            self._toast(self._t("toast_gpu_restart_required"))
+        else:
+            self._toast(self._t("toast_saved"))
         GLib.timeout_add(500, self._refresh_status)
 
     def _reload_running_ime(self) -> None:

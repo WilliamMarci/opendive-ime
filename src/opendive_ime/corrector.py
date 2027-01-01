@@ -446,10 +446,10 @@ class CscEngine:
             except Exception:
                 pass
             self._input_names = [i.get_any_name() for i in model.inputs]
-            avail = list(core.available_devices)
+            # Only configured device + CPU fallback; GPU is used only when explicitly configured.
             ordered: list[str] = []
-            for dev in (self.device, "NPU" if self.device != "NPU" else "GPU", "CPU"):
-                if dev in avail and dev not in ordered:
+            for dev in (self.device, "CPU"):
+                if dev and dev not in ordered:
                     ordered.append(dev)
             last_err: Exception | None = None
             compiled = None

@@ -216,4 +216,6 @@
   <string name="row_tray_icon">托盘图标</string>
   <string name="tray_icon_color">彩色（音波）</string>
   <string name="tray_icon_mono">单色（音波）</string>
+  <string name="tip_gpu_restart">选择 GPU 后需要重启应用生效</string>
+  <string name="toast_gpu_restart_required">已保存；GPU 设备设置将在重启应用后生效</string>
 </resources>

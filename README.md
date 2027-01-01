@@ -67,8 +67,8 @@ uv pip install --python .venv/bin/python -e . --no-deps
 
 ```bash
 ./scripts/build-deb.sh
-# 产物：dist/opendive-ime_0.2.3_amd64.deb（约 122MB）
-sudo apt install ./dist/opendive-ime_0.2.3_amd64.deb
+# 产物：dist/opendive-ime_0.2.4_amd64.deb（约 122MB）
+sudo apt install ./dist/opendive-ime_0.2.4_amd64.deb
 ```
 
 - 安装到 `/opt/opendive-ime`（应用源码 + 精简独立 venv + 内置 OCR 模型），desktop/icon 安装到 `/usr/share/applications/opendive-ime.desktop` 与 `/usr/share/icons/hicolor/.../opendive-ime.{svg,png}`；不含任何用户主目录绝对路径（配置中使用 `{HOME}` / `~` 占位）。
